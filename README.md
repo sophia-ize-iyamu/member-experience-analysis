@@ -1,12 +1,20 @@
 # Member Experience Key-Driver Analysis (CMS HCAHPS)
 
+<p>
+  <img alt="Python" height="28" src="https://img.shields.io/badge/Python-3776AB?logo=python&amp;logoColor=white&amp;style=plastic">
+  <img alt="DuckDB" height="28" src="https://img.shields.io/badge/DuckDB-FFF000?logo=duckdb&amp;logoColor=black&amp;style=plastic">
+  <img alt="SQL" height="28" src="https://img.shields.io/badge/SQL-4479A1?logo=sqlite&amp;logoColor=white&amp;style=plastic">
+  <img alt="R" height="28" src="https://img.shields.io/badge/R-276DC3?logo=r&amp;logoColor=white&amp;style=plastic">
+  <img alt="Data" height="28" src="https://img.shields.io/badge/Data-CMS%20HCAHPS%202025-555555?style=plastic">
+</p>
+
 What actually moves the "would you recommend us" number for a high-touch service, and
 where should an operations team spend first? This is the patient-experience version of
 **NPS root-cause analysis**, built end to end from raw public data.
 
 Self-directed analysis by Sophia Ize-Iyamu. Built from raw data in **DuckDB/SQL** (no BI
 tool, no data team), with a standardized **key-driver regression** and an early-warning
-segment scan. Prototyped with Claude.
+segment scan. Prototyped with an AI coding assistant.
 
 ## The data
 **CMS HCAHPS** (Hospital Consumer Assessment of Healthcare Providers and Systems), the
@@ -31,13 +39,32 @@ discharge, cleanliness, quietness). `analysis.py` downloads it on first run.
 These results line up with the established HCAHPS literature (communication leads the
 drivers; quietness is the perennial low scorer), which is the credibility check.
 
+## 2025 release update
+The 2025 HCAHPS update retired the single quietness item. `analysis.py` now detects this and
+uses its closest replacement, restfulness (the area was always quiet at night, and staff
+helped the patient rest). On the 2025 release (about 4,800 hospitals, 2.5M completed surveys):
+
+- Nurse communication is still the strongest driver; the R-squared is 0.57.
+- Restfulness is the lowest-scoring dimension (55%) and still a weaker lever.
+- Communication about medicines adds no measurable weight once the other dimensions are in
+  the model; its 95% interval crosses zero.
+
+The 2025 outputs are in `out/2025/`, and the original release's results stay in `out/`.
+`r/key_drivers.R` repeats the 2025 analysis in base R with confidence intervals and variance
+inflation factors, and its coefficients match the Python method exactly (see `r/README.md`).
+
 ## Run it
 ```bash
 pip install -r requirements.txt
 python analysis.py
 ```
 Outputs land in `./out`: `findings.md` (the full write-up with recommendations and sources)
-and the figures.
+and the figures. Set `HCAHPS_CSV` to reuse a saved download and `ANALYSIS_OUT` to write the
+outputs somewhere else.
+
+```bash
+Rscript r/key_drivers.R data/hcahps.csv
+```
 
 ## Limitations
 Scores are hospital-level, so this is an ecological (facility-level) driver analysis, not an

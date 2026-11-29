@@ -6,11 +6,14 @@ A from-raw-data analysis of what drives patients to recommend a hospital, the
 healthcare analogue of NPS. Built directly on the public CMS HCAHPS dataset with
 SQL in DuckDB (no BI tool, no data team), then a standardized key-driver
 regression, an early-warning segment scan, and recommendations grounded in cited
-research. Prototyped with Claude. Built by Sophia Ize-Iyamu.
+research. Prototyped with an AI coding assistant. Built by Sophia Ize-Iyamu.
 
 Run:  pip install -r requirements.txt  &&  python analysis.py
 Outputs (in ./out): figures + findings.md
+Optional: HCAHPS_CSV=path/to/hcahps.csv to use a saved download, ANALYSIS_OUT=out/2025 to write elsewhere.
 Data: CMS Provider Data Catalog, "Patient survey (HCAHPS) - Hospital" (public, US gov).
+The 2025 HCAHPS update retired the quietness item; when it's missing, the restfulness measure
+(quiet at night and help to rest, H_COMP_8_A_P) takes its place.
 """
 import os
 import textwrap
@@ -18,8 +21,8 @@ import numpy as np
 import duckdb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CSV = os.path.join(HERE, "data", "hcahps.csv")
-OUT = os.path.join(HERE, "out")
+CSV = os.environ.get("HCAHPS_CSV", os.path.join(HERE, "data", "hcahps.csv"))
+OUT = os.environ.get("ANALYSIS_OUT", os.path.join(HERE, "out"))
 URL = "https://data.cms.gov/provider-data/api/1/datastore/query/dgck-syfz/0/download?format=csv"
 
 # Outcome (the "would you recommend" top-box, NPS analogue) and the experience drivers.
@@ -33,6 +36,18 @@ DRIVERS = {
     "Cleanliness": "H_CLEAN_HSP_A_P",
     "Quietness": "H_QUIET_HSP_A_P",
 }
+# The 2025 HCAHPS update retired the quietness item; restfulness is its closest replacement.
+QUIET_FALLBACK = ("Restfulness", "H_COMP_8_A_P")
+
+
+def resolve_drivers(con):
+    """Swap quietness for restfulness when the downloaded release no longer has the quietness item."""
+    present = {r[0] for r in con.execute(
+        f"SELECT DISTINCT \"HCAHPS Measure ID\" FROM read_csv_auto('{CSV.replace(os.sep, '/')}', sample_size=-1)"
+    ).fetchall()}
+    if DRIVERS.get("Quietness") not in present and QUIET_FALLBACK[1] in present:
+        DRIVERS.pop("Quietness", None)
+        DRIVERS[QUIET_FALLBACK[0]] = QUIET_FALLBACK[1]
 
 
 def ensure_data():
@@ -76,6 +91,7 @@ def main():
     ensure_data()
     os.makedirs(OUT, exist_ok=True)
     con = duckdb.connect()
+    resolve_drivers(con)
     n_fac = facility_table(con)
 
     # ---- national survey-weighted headline metrics ----
@@ -194,13 +210,14 @@ def _figures(driver_means, nat_recommend, std_betas, corrs, df, names, states, p
 def _report(n_fac, total_surveys, nat_recommend, nat_overall, driver_means, corrs,
             std_betas, r2, weakest, top_driver, states, p10):
     ranked = sorted(std_betas.items(), key=lambda kv: -kv[1])
+    environment_dim = "quietness" if "Quietness" in std_betas else "restfulness"
     bottom_states = ", ".join(f"{r.state} ({r.rec:.0f}%)" for r in states.head(5).itertuples())
     drv_rows = "\n".join(
         f"| {n} | {std_betas[n]:+.2f} | {corrs[n]:+.2f} | {driver_means[n]:.1f}% |"
         for n, _ in ranked)
     md = f"""# What makes patients recommend a hospital: a key-driver analysis of CMS HCAHPS
 
-**Self-directed analysis · built from raw data in DuckDB/SQL · prototyped with Claude · Sophia Ize-Iyamu**
+**Self-directed analysis · built from raw data in DuckDB/SQL · prototyped with an AI coding assistant · Sophia Ize-Iyamu**
 
 ## Question
 For a high-touch healthcare service, what actually moves the "would you recommend us"
@@ -248,12 +265,12 @@ practical threshold for flagging a site for review before the number becomes sys
 
 ## Recommendations
 1. **Lead with communication, not amenities.** The driver analysis puts staff-communication
-   dimensions above physical-environment ones (cleanliness, quietness) in their pull on
+   dimensions above physical-environment ones (cleanliness, {environment_dim}) in their pull on
    recommendation. Invest first in {ranked[0][0].lower()} and {ranked[1][0].lower()}.
    This matches the foundational patient-experience literature: communication and
    responsiveness consistently lead the drivers of overall experience (Doyle, Lennox & Bell,
    *BMJ Open* 2013, systematic review of patient-experience links to outcomes).
-2. **Weight fixes by impact x headroom, not by the lowest score.** Quietness is the lowest
+2. **Weight fixes by impact x headroom, not by the lowest score.** {weakest} is the lowest
    number and tempting to chase, but it carries less weight on recommendation, so a points
    gain there moves the headline less than the same gain on a top driver. This is standard
    key-driver practice: prioritize on derived importance, not stated or raw scores
@@ -267,7 +284,7 @@ practical threshold for flagging a site for review before the number becomes sys
    dimensions, so every experience initiative ties back to a measurable move in the number a
    member would actually act on.
 
-## Method notes and honest limits
+## Method notes and limitations
 Top-box and "definitely recommend" percents are hospital-level, not patient-level, so this
 is an ecological (facility-level) driver analysis: it shows which dimensions move the
 hospital-level recommend rate, not an individual causal effect. Driver importance uses

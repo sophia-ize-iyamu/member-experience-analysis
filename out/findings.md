@@ -1,6 +1,6 @@
-# What makes patients recommend a hospital: a key-driver analysis of CMS HCAHPS
+﻿# What makes patients recommend a hospital: a key-driver analysis of CMS HCAHPS
 
-**Self-directed analysis · built from raw data in DuckDB/SQL · prototyped with Claude · Sophia Ize-Iyamu**
+**Self-directed analysis · built from raw data in DuckDB/SQL · prototyped with an AI coding assistant · Sophia Ize-Iyamu**
 
 ## Question
 For a high-touch healthcare service, what actually moves the "would you recommend us"
@@ -72,7 +72,7 @@ practical threshold for flagging a site for review before the number becomes sys
    dimensions, so every experience initiative ties back to a measurable move in the number a
    member would actually act on.
 
-## Method notes and honest limits
+## Method notes and limitations
 Top-box and "definitely recommend" percents are hospital-level, not patient-level, so this
 is an ecological (facility-level) driver analysis: it shows which dimensions move the
 hospital-level recommend rate, not an individual causal effect. Driver importance uses
